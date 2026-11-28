@@ -1,0 +1,5 @@
+# Venv
+venv/
+
+# Raw Dataset
+raw_data/
