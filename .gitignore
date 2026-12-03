@@ -1,5 +1,22 @@
-# Venv
+# Virtual environment
 venv/
+.venv/
 
-# Raw Dataset
+# Data
 raw_data/
+processed_data/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Notebooks
+.ipynb_checkpoints/
+
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
