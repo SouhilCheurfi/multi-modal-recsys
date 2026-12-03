@@ -27,11 +27,9 @@ mmrecsys/
 
 ## Data
 
-The data used in this repo is the Amazon Review Data (2018); 3 categories have been used:
+The data used in this repo is the Amazon Review Data (2018); 1 categorie have been used:
 
-- Industrial and Scientific
-- Luxury Beauty
-- Musical Instruments
+- Luxury Beauty (within the dataset limit + has the most usable rows.)
 
 **NOTE**: This repo uses the 5-core + the metadata datasets only.
 
