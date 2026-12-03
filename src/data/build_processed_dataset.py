@@ -17,6 +17,12 @@ K = 5
 MAX_ROWS = 30_000
 SEED = 42
 OUT = Path("processed_data")
+EXCLUDE_ASINS = [
+    "B01EBNHEQO",
+    "B01EBTAU5K",
+    "B01EBTBC6G",
+    "B01EBTBIMO",
+]  # these asins' images are banners not product images (they just add noise)
 
 
 def keep_usable(reviews: pd.DataFrame, meta: pd.DataFrame) -> pd.DataFrame:
@@ -89,6 +95,9 @@ def build() -> None:
         f"after keeping usable items: {len(df)} rows | "
         f"users: {df['reviewerID'].nunique()} | items: {df['asin'].nunique()}"
     )
+    df = pd.DataFrame(
+        df.loc[~df["asin"].isin(EXCLUDE_ASINS)]
+    )  # excluding the asins that do not have product images before the kcore filter and the indexing
 
     df = kcore(df)
     assert len(df) <= MAX_ROWS, f"{len(df)} rows exceeds the {MAX_ROWS} cap"
