@@ -12,6 +12,7 @@ pip install -r requirements.txt # install the dependencies
 
 ```text
 mmrecsys/
+├── processed_data/ # ignored
 ├── raw_data/ # ignored
 ├── README.md
 ├── requirements.txt
