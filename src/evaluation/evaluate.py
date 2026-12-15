@@ -231,23 +231,72 @@ def format_results(name: str, res: dict) -> str:
     return "\n".join(lines)
 
 
+def build_model(name: str, seed: int = SEED, feature_dir: Path | None = None):
+    """Create an unfitted built-in model by name.
+
+    Hyper-parameters are the ones picked on the validation stage (see the
+    README); content models read their features from ``feature_dir``.
+
+    Args:
+        name: One of :data:`MODEL_NAMES`.
+        seed: Random seed for models that use one.
+        feature_dir: Folder with the ``.npy`` item features.
+
+    Returns:
+        An object with ``fit(inter, n_items, n_users)`` and ``score(users)``.
+    """
+    from src.models.bpr_mf import BPRMF
+    from src.models.content_knn import ContentKNN, load_item_features
+    from src.models.itemknn import ItemKNN
+    from src.models.popularity import Popularity
+
+    content = {
+        "content_text": ("text",),
+        "content_image": ("image",),
+        "content_text_image": ("text", "image"),
+    }
+    if name == "popularity":
+        return Popularity()
+    if name == "itemknn":
+        return ItemKNN(k=50, shrink=50.0)
+    if name == "bpr":
+        return BPRMF(dim=64, reg=0.03, lr=1e-3, epochs=40, seed=seed)
+    if name in content:
+        return ContentKNN(load_item_features(feature_dir, content[name]))
+    raise ValueError(f"unknown model {name!r}")
+
+
+MODEL_NAMES = (
+    "popularity",
+    "itemknn",
+    "bpr",
+    "content_text",
+    "content_image",
+    "content_text_image",
+)
+
+
 def main() -> None:
     """Command-line entry point: evaluate a built-in model on a split."""
     from src.data.time_split import DATA_DIR, load_split
-    from src.models.popularity import Popularity
 
-    models = {"popularity": Popularity}
     p = argparse.ArgumentParser(description="Evaluate a model with Recall@K / nDCG@K.")
     p.add_argument("--data", type=Path, default=DATA_DIR)
-    p.add_argument("--model", choices=sorted(models), default="popularity")
+    p.add_argument("--features", type=Path, default=None, help="default: <data>/features")
+    p.add_argument("--model", choices=MODEL_NAMES, default="popularity")
     p.add_argument("--stage", choices=("val", "test"), default="test")
+    p.add_argument("--seed", type=int, default=SEED)
     p.add_argument("--ks", type=int, nargs="+", default=list(KS))
     p.add_argument("--out", type=Path, default=Path("results"))
     args = p.parse_args()
 
-    np.random.seed(SEED)
+    np.random.seed(args.seed)
     ev = build_eval_set(load_split(args.data), args.stage)
-    model = models[args.model]().fit(ev.fit, ev.n_items)
+    model = build_model(args.model, args.seed, args.features or args.data / "features")
+    if args.model == "popularity":
+        model.fit(ev.fit, ev.n_items)
+    else:
+        model.fit(ev.fit, ev.n_items, ev.n_users)
     res = evaluate(model.score, ev, tuple(args.ks))
     print(format_results(f"{args.model} ({args.stage})", res))
 

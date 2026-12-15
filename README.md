@@ -60,3 +60,46 @@ On Colab, use `notebooks/01_time_split_and_eval.ipynb`.
   in training) and `cold` (items never seen in training).
 - **New models** only need `score(user_ids) -> (len(user_ids), n_items)` array; see
   `src/models/popularity.py`.
+
+## Features and baselines
+
+```bash
+python -m src.data.download_images                  # processed_data/images/{item_idx}.jpg
+python -m src.features.extract_features             # processed_data/features/*.npy
+python -m src.evaluation.run_baselines              # results/baselines.json + baselines.md
+python -m src.evaluation.evaluate --model bpr --stage test --seed 0   # one model
+```
+
+On Colab, use `notebooks/02_baselines_and_features.ipynb` (after notebook 01).
+
+**Frozen features** (one row per `item_idx`, L2-normalised, nothing fine-tuned):
+
+| file | encoder | input | dim |
+|---|---|---|---|
+| `text_minilm.npy` | `sentence-transformers/all-MiniLM-L6-v2` (mean pooling) | `text` (title + brand + description) | 384 |
+| `image_clip.npy` | `openai/clip-vit-base-patch16` image tower | product image | 512 |
+| `text_clip.npy` | `openai/clip-vit-base-patch16` text tower | title | 512 |
+| `image_mask.npy` | | True if the item has an image | |
+
+**Baselines** (`src/models/`), all with `fit(inter, n_items, n_users)` and `score(users)`:
+
+- `popularity`: interaction counts.
+- `itemknn`: item-item cosine on binary interactions, shrink 50, 50 neighbours.
+- `bpr`: BPR-MF, 64 dims, L2 0.03, Adam lr 1e-3, 40 epochs; reported over seeds 0, 1, 2.
+- `content_text`, `content_image`, `content_text_image`: cosine between the mean feature
+  vector of the user's history and each item (the only baselines that can rank cold items).
+
+Hyper-parameters were chosen on the `val` stage (Item-kNN: k ∈ {20, 50, 100, all} ×
+shrink ∈ {0, 10, 50}; BPR-MF: dim ∈ {32, 64} × L2 ∈ {1e-4 … 0.1} × epochs ∈ {10 … 100} ×
+lr ∈ {1e-3, 5e-3}, by val Recall@20 / nDCG@20).
+
+Test results (Luxury Beauty, fit on train + val; BPR-MF mean over 3 seeds):
+
+| model | overall R@10 | overall N@10 | overall R@20 | overall N@20 | warm R@20 | cold R@20 |
+|---|---|---|---|---|---|---|
+| popularity | 0.0187 | 0.0080 | 0.0560 | 0.0207 | 0.1386 | 0.0000 |
+| itemknn | 0.0608 | 0.0438 | 0.0757 | 0.0486 | 0.1752 | 0.0000 |
+| bpr | 0.0640 | 0.0451 | 0.0824 | 0.0507 | 0.1913 | 0.0000 |
+| content_text | 0.0294 | 0.0161 | 0.0526 | 0.0237 | 0.0669 | 0.0354 |
+| content_image | 0.0081 | 0.0054 | 0.0199 | 0.0088 | 0.0268 | 0.0123 |
+| content_text_image | 0.0239 | 0.0152 | 0.0442 | 0.0221 | 0.0672 | 0.0297 |
