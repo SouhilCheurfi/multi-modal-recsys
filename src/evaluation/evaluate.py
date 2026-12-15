@@ -221,6 +221,26 @@ def evaluate(
     return result
 
 
+def cold_only(score_fn: ScoreFn, ev: EvalSet) -> ScoreFn:
+    """Wrap a model so that it can only recommend cold items.
+
+    In the standard ``cold`` setting, new items compete with every warm item
+    in one ranking, so the result mixes two things: how high the model puts
+    new items in general, and how well it orders them. Ranking among cold
+    items only isolates the second (content quality). Read the ``cold``
+    entry of :func:`evaluate` on the wrapped model.
+
+    Args:
+        score_fn: The model's ``score`` function.
+        ev: Evaluation set (gives the cold-item mask).
+
+    Returns:
+        A score function where every warm item gets ``-inf``.
+    """
+    penalty = np.where(ev.cold_items, 0.0, -np.inf)
+    return lambda users: np.asarray(score_fn(users), dtype=np.float64) + penalty
+
+
 def format_results(name: str, res: dict) -> str:
     """One readable block of results for printing."""
     lines = [f"== {name} =="]
@@ -263,6 +283,11 @@ def build_model(name: str, seed: int = SEED, feature_dir: Path | None = None):
         return BPRMF(dim=64, reg=0.03, lr=1e-3, epochs=40, seed=seed)
     if name in content:
         return ContentKNN(load_item_features(feature_dir, content[name]))
+    if name == "two_tower":
+        from src.models.two_tower import TwoTower, load_features
+
+        feats, image_mask = load_features(feature_dir)
+        return TwoTower(feats, image_mask, seed=seed)
     raise ValueError(f"unknown model {name!r}")
 
 
@@ -273,6 +298,7 @@ MODEL_NAMES = (
     "content_text",
     "content_image",
     "content_text_image",
+    "two_tower",
 )
 
 

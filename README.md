@@ -103,3 +103,36 @@ Test results (Luxury Beauty, fit on train + val; BPR-MF mean over 3 seeds):
 | content_text | 0.0294 | 0.0161 | 0.0526 | 0.0237 | 0.0669 | 0.0354 |
 | content_image | 0.0081 | 0.0054 | 0.0199 | 0.0088 | 0.0268 | 0.0123 |
 | content_text_image | 0.0239 | 0.0152 | 0.0442 | 0.0221 | 0.0672 | 0.0297 |
+
+## Two-tower multi-modal model
+
+```bash
+python -m src.evaluation.run_baselines --models bpr content_text two_tower   # 3 seeds, val + test
+python -m src.evaluation.evaluate --model two_tower --stage test --seed 0
+```
+
+On Colab, use `notebooks/03_two_tower.ipynb` (after notebooks 01 and 02).
+
+`src/models/two_tower.py`: the item tower projects MiniLM text, CLIP image and CLIP title features
+and mixes them with a learned **gate** (one weight per modality and item); warm items add an ID
+embedding and bias. The user tower pools the content of the user's history and adds user embeddings.
+**ID dropout** hides the item ID part at random during training, so new items (content only) are
+scored on the same scale as known ones. Full softmax over warm items, L2 on the ID embeddings,
+AdamW with cosine decay, 20 epochs.
+
+Picked on `val` (3 seeds each): linear projections, dim 64, τ = 0.1, ID dropout 0.3, L2 0.05,
+lr 3e-3. Tried and dropped: MLP projections, residual (identity-start) projections, a content bias,
+the content/ID alignment loss, higher temperatures (better warm, much worse cold).
+
+Test results (Recall@20, mean of seeds 0, 1, 2):
+
+| model | overall | warm | cold |
+|---|---|---|---|
+| bpr | 0.0824 | 0.1913 | 0.0000 |
+| content_text | 0.0526 | 0.0669 | 0.0354 |
+| two_tower | 0.0744 | 0.0842 | 0.0655 |
+
+`evaluate.cold_only(score_fn, ev)` ranks among new items only, to separate "how well new items are
+ordered" from "how high they are placed". Note: the data is 5-core, so an item still cold at the
+cut-off is certain to get reviews later; a constant boost for new items inflates the scores a lot
+(see notebook 03). No reported model uses such a boost.
