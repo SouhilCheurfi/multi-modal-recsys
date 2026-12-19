@@ -83,3 +83,25 @@ def test_reaches_cold_items_where_collaborative_models_cannot(ev, feats):
 def test_feature_rows_must_match_items(ev, feats):
     with pytest.raises(ValueError):
         small(feats).fit(ev.fit, ev.n_items + 1, ev.n_users)
+
+
+def test_rerank_warm_keeps_the_slots_of_new_items():
+    from src.models.two_tower import rerank_warm
+
+    rng = np.random.default_rng(1)
+    main, collab = rng.normal(size=(4, 10)), rng.normal(size=(4, 10))
+    cand = np.ones((4, 10), dtype=bool)
+    cand[:, 7:] = False  # items 7-9 are new
+    out = rerank_warm(main, collab, cand, alpha=100.0)
+    np.testing.assert_array_equal(out[:, 7:], main[:, 7:])  # new items untouched
+    np.testing.assert_allclose(np.sort(out[:, :7], 1), np.sort(main[:, :7], 1))  # same values
+    # with a huge alpha the known items follow the collaborative order
+    np.testing.assert_array_equal(np.argsort(-out[:, :7], 1), np.argsort(-collab[:, :7], 1))
+    np.testing.assert_array_equal(rerank_warm(main, collab, cand, 0.0), main)
+
+
+def test_bpr_blend_runs_and_keeps_cold_scores(ev, feats):
+    plain = small(feats, seed=0).fit(ev.fit, ev.n_items, ev.n_users)
+    blend = small(feats, seed=0, bpr_blend=2.0).fit(ev.fit, ev.n_items, ev.n_users)
+    cold = ~plain.warm_items
+    np.testing.assert_allclose(blend.score(ev.users[:5])[:, cold], plain.score(ev.users[:5])[:, cold], rtol=1e-5)
