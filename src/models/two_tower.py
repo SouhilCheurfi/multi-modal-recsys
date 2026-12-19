@@ -121,6 +121,44 @@ def load_features(
     return feats, mask
 
 
+def rerank_warm(
+    main: np.ndarray,
+    collab: np.ndarray,
+    candidates: np.ndarray,
+    alpha: float,
+) -> np.ndarray:
+    """Re-order each user's warm items with a collaborative score, keeping slots.
+
+    For each user, the warm candidates are ordered by
+    ``z(main) + alpha · z(collab)`` (both standardised over that user's warm
+    candidates) and then receive the **same set of score values** that
+    ``main`` gave them, best value to best item. Cold items keep their
+    ``main`` score. So the number of new items in every top-K list does not
+    change; only *which* known items fill the other slots does. (A plain sum
+    would also change how many new items are shown, which on 5-core data
+    inflates the scores, see notebook 03.)
+
+    Args:
+        main: ``(n_users, n_items)`` scores of the multi-modal model.
+        collab: ``(n_users, n_items)`` scores of a collaborative model.
+        candidates: Boolean ``(n_users, n_items)``: warm items not yet seen by
+            the user (seen items are masked by the evaluation anyway).
+        alpha: Weight of the collaborative score (0 = order of ``main``).
+
+    Returns:
+        ``(n_users, n_items)`` scores.
+    """
+    out = np.array(main, dtype=np.float64, copy=True)
+    for r in range(len(out)):
+        idx = np.flatnonzero(candidates[r])
+        if len(idx) < 2:
+            continue
+        m, c = out[r, idx], np.asarray(collab[r, idx], dtype=np.float64)
+        order = (m - m.mean()) / (m.std() + 1e-9) + alpha * (c - c.mean()) / (c.std() + 1e-9)
+        out[r, idx[np.argsort(-order, kind="stable")]] = np.sort(m)[::-1]
+    return out
+
+
 class _Projection(nn.Module):
     """Feature size → ``dim``: Dropout → Linear, or a two-layer MLP."""
 
@@ -334,6 +372,10 @@ class TwoTower:
         mlp: Two-layer projections instead of one linear layer.
         residual: Start from the raw feature space and learn rank-``dim``
             corrections (see :class:`TwoTowerNet`).
+        bpr_blend: Weight ``α`` of a BPR-MF model (trained after the towers,
+            same setting as the baseline) used to re-order the known items at
+            scoring time, see :func:`rerank_warm` (0 = off). New items keep
+            their place.
         dropout: Dropout on the input features.
         lr: Peak AdamW learning rate (cosine decay to 0 over training).
         weight_decay: AdamW weight decay (projections, gate, biases).
@@ -358,6 +400,7 @@ class TwoTower:
         content_bias: bool = False,
         mlp: bool = False,
         residual: bool = False,
+        bpr_blend: float = 0.0,
         dropout: float = 0.1,
         lr: float = 3e-3,
         weight_decay: float = 0.01,
@@ -377,6 +420,8 @@ class TwoTower:
         self.temperature, self.reg = temperature, reg
         self.use_ids, self.use_history, self.content_bias = use_ids, use_history, content_bias
         self.mlp, self.residual, self.dropout = mlp, residual, dropout
+        self.bpr_blend = bpr_blend
+        self.bpr = None
         self.lr, self.weight_decay = lr, weight_decay
         self.epochs, self.batch_size, self.seed = epochs, batch_size, seed
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -428,6 +473,8 @@ class TwoTower:
         warm = np.zeros(n_items, dtype=bool)
         warm[pairs[:, 1]] = True
         self.warm_items = warm
+        self._seen = {int(u): g.to_numpy() for u, g in
+                      pd.Series(pairs[:, 1]).groupby(pairs[:, 0])}
 
         # history as a sparse user x item matrix, and its row sums
         hist = torch.sparse_coo_tensor(
@@ -514,6 +561,12 @@ class TwoTower:
                 net.train()
 
         self._precompute(hist, hist_len, x, avail, warm_t)
+        if self.bpr_blend > 0:
+            from src.models.bpr_mf import BPRMF
+
+            # same setting as the BPR-MF baseline (picked on val)
+            self.bpr = BPRMF(dim=64, reg=0.03, lr=1e-3, epochs=40, seed=self.seed, device=self.device)
+            self.bpr.fit(inter, n_items, n_users)
         return self
 
     @torch.no_grad()
@@ -541,7 +594,13 @@ class TwoTower:
         """
         if self.user_vecs is None:
             raise RuntimeError("call fit() first")
-        return self.user_vecs[users] @ self.item_vecs.T
+        s = self.user_vecs[users] @ self.item_vecs.T
+        if self.bpr is None:
+            return s
+        cand = np.broadcast_to(self.warm_items, s.shape).copy()
+        for r, u in enumerate(users):
+            cand[r, self._seen.get(int(u), [])] = False
+        return rerank_warm(s, self.bpr.score(users), cand, self.bpr_blend)
 
     def gate_weights(self) -> pd.DataFrame | None:
         """Learned modality weights per item, for interpretability.

@@ -23,7 +23,7 @@ import numpy as np
 from src.data.time_split import DATA_DIR, load_split
 from src.evaluation.evaluate import MODEL_NAMES, build_eval_set, build_model, evaluate
 
-STOCHASTIC = {"bpr", "two_tower"}
+STOCHASTIC = {"bpr", "two_tower", "two_tower_bpr"}
 SETTINGS = ("overall", "warm", "cold")
 METRICS = ("recall@10", "recall@20", "ndcg@10", "ndcg@20")
 

@@ -107,7 +107,7 @@ Test results (Luxury Beauty, fit on train + val; BPR-MF mean over 3 seeds):
 ## Two-tower multi-modal model
 
 ```bash
-python -m src.evaluation.run_baselines --models bpr content_text two_tower   # 3 seeds, val + test
+python -m src.evaluation.run_baselines --models bpr content_text two_tower two_tower_bpr   # 3 seeds, val + test
 python -m src.evaluation.evaluate --model two_tower --stage test --seed 0
 ```
 
@@ -124,6 +124,12 @@ Picked on `val` (3 seeds each): linear projections, dim 64, τ = 0.1, ID dropout
 lr 3e-3. Tried and dropped: MLP projections, residual (identity-start) projections, a content bias,
 the content/ID alignment loss, higher temperatures (better warm, much worse cold).
 
+**`two_tower_bpr`** (`bpr_blend=2.0`): the same model, but each user's known items are re-ordered by
+`z(two-tower) + 2 · z(BPR-MF)` and take over the two-tower score values, so new items keep exactly
+the same slots (`rerank_warm`). α = 2 was picked on val from {0, 0.5, 1, 2, 3, 4}. Adding the BPR
+score directly was dropped (known items push new ones out of the lists), and so was initialising
+the ID embeddings from BPR-MF (no gain).
+
 Test results (Recall@20, mean of seeds 0, 1, 2):
 
 | model | overall | warm | cold |
@@ -131,6 +137,7 @@ Test results (Recall@20, mean of seeds 0, 1, 2):
 | bpr | 0.0824 | 0.1913 | 0.0000 |
 | content_text | 0.0526 | 0.0669 | 0.0354 |
 | two_tower | 0.0744 | 0.0842 | 0.0655 |
+| two_tower_bpr | 0.1077 | 0.1643 | 0.0655 |
 
 `evaluate.cold_only(score_fn, ev)` ranks among new items only, to separate "how well new items are
 ordered" from "how high they are placed". Note: the data is 5-core, so an item still cold at the

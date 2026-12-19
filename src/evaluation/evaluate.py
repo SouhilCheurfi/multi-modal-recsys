@@ -288,6 +288,11 @@ def build_model(name: str, seed: int = SEED, feature_dir: Path | None = None):
 
         feats, image_mask = load_features(feature_dir)
         return TwoTower(feats, image_mask, seed=seed)
+    if name == "two_tower_bpr":
+        from src.models.two_tower import TwoTower, load_features
+
+        feats, image_mask = load_features(feature_dir)
+        return TwoTower(feats, image_mask, bpr_blend=2.0, seed=seed)
     raise ValueError(f"unknown model {name!r}")
 
 
@@ -299,6 +304,7 @@ MODEL_NAMES = (
     "content_image",
     "content_text_image",
     "two_tower",
+    "two_tower_bpr",
 )
 
 
