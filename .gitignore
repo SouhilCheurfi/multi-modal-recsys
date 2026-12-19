@@ -20,3 +20,6 @@ __pycache__/
 .vscode/
 .idea/
 .DS_Store
+
+# Generated results (course rule: only .py / .ipynb files in the repo)
+results/
