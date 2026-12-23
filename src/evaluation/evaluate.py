@@ -47,9 +47,6 @@ SEED = 42
 ScoreFn = Callable[[np.ndarray], np.ndarray]
 
 
-# --------------------------------------------------------------------------
-# Metrics for a single user
-# --------------------------------------------------------------------------
 def recall_at_k(ranked: np.ndarray, truth: set, k: int) -> float:
     """Recall@K for one user.
 
@@ -85,9 +82,6 @@ def ndcg_at_k(ranked: np.ndarray, truth: set, k: int) -> float:
     return dcg / idcg
 
 
-# --------------------------------------------------------------------------
-# Evaluation set
-# --------------------------------------------------------------------------
 @dataclass
 class EvalSet:
     """Everything needed to score one stage of the split.
@@ -156,9 +150,6 @@ def build_eval_set(split: dict, stage: str = "test") -> EvalSet:
     return EvalSet(stage, fit, n_users, n_items, users, history, truth, cold_items, n_cold_users)
 
 
-# --------------------------------------------------------------------------
-# Main entry point
-# --------------------------------------------------------------------------
 def top_k(scores: np.ndarray, k: int) -> np.ndarray:
     """Indices of the ``k`` highest scores in each row, best first."""
     k = min(k, scores.shape[1])
@@ -293,6 +284,12 @@ def build_model(name: str, seed: int = SEED, feature_dir: Path | None = None):
 
         feats, image_mask = load_features(feature_dir)
         return TwoTower(feats, image_mask, bpr_blend=2.0, seed=seed)
+    if name == "content_tower_bpr":
+        from src.models.two_tower import TwoTower, load_features
+
+        # no ID embeddings: the collaborative signal comes from the re-ranking only
+        feats, image_mask = load_features(feature_dir)
+        return TwoTower(feats, image_mask, use_ids=False, bpr_blend=2.0, seed=seed)
     raise ValueError(f"unknown model {name!r}")
 
 
@@ -305,6 +302,7 @@ MODEL_NAMES = (
     "content_text_image",
     "two_tower",
     "two_tower_bpr",
+    "content_tower_bpr",
 )
 
 

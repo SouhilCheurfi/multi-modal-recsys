@@ -15,17 +15,20 @@ from src.models.popularity import Popularity
 
 @pytest.fixture(scope="module")
 def inter():
+    """Synthetic interactions."""
     return make_interactions()
 
 
 @pytest.fixture(scope="module")
 def split(inter):
+    """Time split of the synthetic interactions."""
     s = time_split(inter)
     s["n_users"], s["n_items"] = int(inter["user_idx"].max()) + 1, 120
     return s
 
 
 def test_metrics_by_hand():
+    """Recall and nDCG match values computed by hand."""
     ranked = np.array([5, 1, 7, 3])
     truth = {1, 3, 9}
     assert recall_at_k(ranked, truth, 2) == pytest.approx(1 / 3)
@@ -38,6 +41,7 @@ def test_metrics_by_hand():
 
 
 def test_split_is_time_ordered_and_complete(inter, split):
+    """The parts follow each other in time and lose no row."""
     tr, va, te = split["train"], split["val"], split["test"]
     assert len(tr) + len(va) + len(te) == len(inter)
     assert tr["timestamp"].max() < va["timestamp"].min()
@@ -46,6 +50,7 @@ def test_split_is_time_ordered_and_complete(inter, split):
 
 
 def test_cold_flags(split):
+    """Products first seen in val or test are flagged as cold."""
     f = split["item_flags"].set_index("item_idx")
     seen_trainval = set(split["train"]["item_idx"]) | set(split["val"]["item_idx"])
     cold = set(f.index[f["cold_test"]])
@@ -55,6 +60,7 @@ def test_cold_flags(split):
 
 
 def test_save_load_roundtrip(tmp_path, inter, split):
+    """A saved split is read back unchanged."""
     inter.to_parquet(tmp_path / "interactions.parquet", index=False)
     save_split(split, tmp_path)
     loaded = load_split(tmp_path)
@@ -63,9 +69,11 @@ def test_save_load_roundtrip(tmp_path, inter, split):
 
 
 def test_oracle_scores_one_and_history_is_masked(split):
+    """A perfect model scores 1 and past purchases are never recommended."""
     ev = build_eval_set(split, "test")
 
     def oracle(users):
+        """Score 1 for the true test products."""
         s = np.zeros((len(users), ev.n_items))
         for r, u in enumerate(users):
             s[r, list(ev.truth[u])] = 1.0
@@ -77,6 +85,7 @@ def test_oracle_scores_one_and_history_is_masked(split):
     assert res["overall"]["ndcg@20"] == pytest.approx(1.0)
 
     def cold_oracle(users):
+        """Score 1 for the true cold test products only."""
         s = oracle(users)
         s[:, ev.cold_items] += 5.0  # cold truth items first
         return s
@@ -85,6 +94,7 @@ def test_oracle_scores_one_and_history_is_masked(split):
 
 
 def test_popularity_beats_random_and_fails_on_cold(split):
+    """Popularity beats random scores but never finds a cold product."""
     ev = build_eval_set(split, "test")
     pop = evaluate(Popularity().fit(ev.fit, ev.n_items).score, ev)
     rng = np.random.default_rng(0)

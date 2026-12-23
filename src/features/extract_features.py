@@ -14,6 +14,10 @@ Three encoders, all frozen (no fine-tuning):
   It lives in the same space as the CLIP image vectors, which allows
   cross-modal search and an image-text alignment check.
 
+References: N. Reimers, I. Gurevych, "Sentence-BERT", EMNLP 2019;
+A. Radford et al., "Learning Transferable Visual Models From Natural Language
+Supervision" (CLIP), ICML 2021.
+
 Row ``i`` of every array is item ``item_idx == i``. Items without an image get
 a zero vector and ``False`` in ``image_mask.npy``.
 
@@ -61,10 +65,12 @@ def set_seed(seed: int = SEED) -> None:
 
 
 def _device() -> str:
+    """Use the GPU if there is one."""
     return "cuda" if torch.cuda.is_available() else "cpu"
 
 
 def _l2(x: torch.Tensor) -> torch.Tensor:
+    """Scale each row to length 1."""
     return torch.nn.functional.normalize(x, dim=-1)
 
 
@@ -135,6 +141,7 @@ def encode_clip(
     n = len(titles)
 
     def _as_tensor(x):
+        """Return the feature tensor, whatever the transformers version."""
         # transformers versions differ: some return a tensor, some an output object
         return x if isinstance(x, torch.Tensor) else x.pooler_output
 

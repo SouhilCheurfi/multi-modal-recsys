@@ -15,6 +15,7 @@ class Popularity:
     """Score every item by its number of interactions in the fitting data."""
 
     def __init__(self) -> None:
+        """Create an empty model."""
         self.counts: np.ndarray | None = None
 
     def fit(self, inter: pd.DataFrame, n_items: int) -> "Popularity":
