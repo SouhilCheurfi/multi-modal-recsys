@@ -53,6 +53,7 @@ class ContentKNN:
     """
 
     def __init__(self, item_features: np.ndarray) -> None:
+        """Store the product features, scaled to length 1."""
         f = np.asarray(item_features, dtype=np.float64)
         self.features = f / (np.linalg.norm(f, axis=1, keepdims=True) + 1e-12)
         self.profiles: np.ndarray | None = None

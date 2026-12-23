@@ -110,6 +110,7 @@ def time_split(
     cold_val_items = set(item_flags.loc[item_flags["cold_val"], "item_idx"])
 
     def _date(t: int) -> str:
+        """Format a Unix timestamp as YYYY-MM-DD."""
         return pd.Timestamp(t, unit="s").strftime("%Y-%m-%d")
 
     info = {

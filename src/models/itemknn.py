@@ -11,6 +11,9 @@ for item ``j`` is the sum of ``sim(i, j)`` over the items ``i`` in their
 history. Items with no interactions in the fitting data (cold items) have an
 all-zero column and therefore always score 0, so this model cannot recommend
 them; that is the gap the content-based models fill.
+
+Reference: B. Sarwar, G. Karypis, J. Konstan, J. Riedl, "Item-Based
+Collaborative Filtering Recommendation Algorithms", WWW 2001.
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ class ItemKNN:
     """
 
     def __init__(self, k: int | None = 100, shrink: float = 10.0) -> None:
+        """Store the hyper-parameters."""
         self.k = k
         self.shrink = shrink
         self.sim: np.ndarray | None = None

@@ -46,6 +46,7 @@ class BPRMF:
         seed: int = SEED,
         device: str | None = None,
     ) -> None:
+        """Store the hyper-parameters; the weights are created in ``fit``."""
         self.dim, self.reg, self.lr = dim, reg, lr
         self.epochs, self.batch_size, self.seed = epochs, batch_size, seed
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")

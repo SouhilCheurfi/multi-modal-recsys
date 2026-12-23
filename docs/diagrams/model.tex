@@ -1,0 +1,39 @@
+% Architecture of the recommender (both the two-tower model and the content tower)
+\documentclass[tikz,border=6pt]{standalone}
+\usepackage[T1]{fontenc}\usepackage{lmodern}\usepackage{amsmath}
+\renewcommand{\familydefault}{\sfdefault}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
+\definecolor{b}{HTML}{257DE0}\definecolor{o}{HTML}{F47230}\definecolor{g}{HTML}{00B894}
+\begin{document}
+\begin{tikzpicture}[font=\small,>={Stealth[length=5pt]},
+ box/.style={draw=black!55,rounded corners=2pt,align=center,minimum height=9mm,minimum width=27mm,fill=white},
+ frozen/.style={box,fill=black!6},learn/.style={box,fill=b!12,draw=b},opt/.style={box,fill=o!12,draw=o,dashed},
+ res/.style={box,fill=g!14,draw=g}]
+% item tower
+\node[frozen](mt){MiniLM\\384-d};\node[frozen,below=4mm of mt](ci){CLIP image\\512-d};\node[frozen,below=4mm of ci](ct){CLIP title\\512-d};
+\node[left=7mm of mt,align=right](a){title, brand,\\description};\node[left=7mm of ci,align=right](b1){picture};\node[left=7mm of ct,align=right](c){title};
+\foreach \x/\y in {a/mt,b1/ci,c/ct}\draw[->](\x)--(\y);
+\foreach \n/\s in {mt/p1,ci/p2,ct/p3}{\node[learn,right=9mm of \n,minimum width=22mm](\s){linear\\to 64-d};\draw[->](\n)--(\s);}
+\node[learn,right=11mm of p2](gate){gated sum\\$\sum_m g_m f_m(x_m)$};
+\foreach \s in {p1,p2,p3}\draw[->](\s.east)--(gate.west);
+\node[learn,right=11mm of gate](item){item vector};
+\draw[->](gate)--(item);
+\node[opt,below=9mm of item](iid){item ID embedding\\(ID dropout 0.3)};\draw[->,dashed,o](iid)--(item);
+% user tower
+\node[box,below=30mm of ct](hist){user's past\\products};
+\node[learn](pool)at(p2|-hist){mean of their\\content vectors};\node[learn](hp)at(gate|-hist){linear};\node[learn](user)at(item|-hist){user vector};
+\draw[->](hist)--(pool);\draw[->](pool)--(hp);\draw[->](hp)--(user);
+\node[opt,above=9mm of user](uid){user ID embeddings};\draw[->,dashed,o](uid)--(user);
+% scoring
+\node[res,right=14mm of item](dot){dot product};
+\draw[->](item)--(dot);\draw[->](user.east)-|(dot.south);
+\node[res,right=9mm of dot](rr){re-rank known\\products};\draw[->](dot)--(rr);
+\node[box,below=9mm of rr](bpr){BPR-MF scores};\draw[->](bpr)--(rr);
+\node[box,right=9mm of rr,minimum width=18mm](top){top-20};\draw[->](rr)--(top);
+\begin{scope}[on background layer]
+\node[draw=black!25,rounded corners,fit=(mt)(ct)(item)(iid),inner sep=9pt,label={[text=black!60]above:Item tower}]{};
+\node[draw=black!25,rounded corners,fit=(hist)(user)(uid),inner sep=9pt,label={[text=black!60]below:User tower}]{};
+\end{scope}
+\node[below=17mm of hist.south west,anchor=west,text=black!65]{Grey: frozen encoders. Blue: learned. Orange, dashed: ID parts, removed in the content tower.};
+\end{tikzpicture}
+\end{document}

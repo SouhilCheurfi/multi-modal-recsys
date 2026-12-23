@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi-modal recommender</title>
+<style>
+:root{--ink:#1c2321;--mute:#5f6b67;--line:#d9dfdc;--bg:#f6f8f7;--card:#fff;--text:#2a6f97;--image:#c2622d;--title:#8a7bb0;--new:#1f7a4d}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+header{padding:18px 28px 0;background:var(--card);border-bottom:1px solid var(--line)}
+h1{font-size:20px;margin:0 0 12px}h2{font-size:16px;margin:0 0 2px}
+nav button{border:0;background:none;font:inherit;padding:9px 14px;cursor:pointer;color:var(--mute);border-bottom:3px solid transparent}
+nav button[aria-selected=true]{color:var(--ink);border-color:var(--new);font-weight:600}
+main{padding:20px 28px;max-width:1500px;margin:auto}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+input,select,.btn{font:inherit;padding:8px 11px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+input[type=search]{width:320px}.btn{cursor:pointer}.btn.main{background:var(--new);color:#fff;border-color:var(--new)}
+.note{color:var(--mute);font-size:13px;margin:0 0 10px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:28px}@media(max-width:900px){.cols{grid-template-columns:1fr}}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.strip{display:flex;gap:10px;overflow-x:auto;padding-bottom:10px;margin-bottom:22px}.strip .p{flex:0 0 120px}
+.p{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px;font-size:12.5px;position:relative;text-align:left}
+button.p{font:inherit;font-size:12.5px;cursor:pointer;color:inherit}button.p:hover{border-color:var(--new)}
+.p.hit{border:2px solid var(--new)}
+.p img{width:100%;height:105px;object-fit:contain;background:#fff;display:block;margin-bottom:6px}
+.t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tag{display:inline-block;font-size:11px;font-weight:600;border-radius:4px;padding:1px 6px;margin:0 4px 4px 0}
+.tag.new{background:#e2f1e9;color:var(--new)}.tag.hit{background:var(--new);color:#fff}
+.why{color:var(--mute);font-size:11.5px;margin-top:5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.gate{display:flex;height:6px;border-radius:3px;overflow:hidden;margin-top:6px}
+.key span{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 5px 0 12px}
+</style>
+</head>
+<body>
+<header><h1>Multi-modal recommender: text, images and purchase history</h1>
+<nav><button data-tab="known">Known user</button><button data-tab="visitor">New visitor</button><button data-tab="similar">Similar products</button></nav></header>
+<main>
+<section id="known">
+  <div class="bar"><label>User <select id="user"></select></label><button class="btn" id="random">Random user</button></div>
+  <h2>History</h2><p class="note">What the model knows about this user (before October 2017).</p>
+  <div class="strip" id="history"></div>
+  <p class="note key">Weight given to each source:<span style="background:var(--text)"></span>description<span style="background:var(--image)"></span>picture<span style="background:var(--title)"></span>title (CLIP)</p>
+  <div class="cols">
+    <div><h2>BPR-MF (purchase history only)</h2><p class="note" id="nb"></p><div class="grid" id="bpr"></div></div>
+    <div><h2>Multi-modal model</h2><p class="note" id="nm"></p><div class="grid" id="mm"></div></div>
+  </div>
+</section>
+<section id="visitor" hidden>
+  <p class="note">Pick a few products you like. There is no account and no purchase history: the model only uses their text and pictures.</p>
+  <div class="bar"><input type="search" id="qv" placeholder="Search, e.g. shampoo" aria-label="Search products"><button class="btn main" id="go">Recommend</button><button class="btn" id="clear">Clear</button></div>
+  <div class="grid" id="rv"></div><h2 style="margin-top:20px">Your picks</h2><div class="strip" id="picks"></div>
+  <h2>Recommended for you</h2><div class="grid" id="ov"></div>
+</section>
+<section id="similar" hidden>
+  <p class="note">Choose a product to see its nearest neighbours in the space the model learned from text and pictures (Faiss search).</p>
+  <div class="bar"><input type="search" id="qs" placeholder="Search, e.g. perfume" aria-label="Search products"></div>
+  <div class="grid" id="rs"></div><h2 style="margin:20px 0 8px" id="hs"></h2><div class="grid" id="os"></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id),COLORS={text:'--text',image:'--image',clip_text:'--title'};
+const get=async u=>{const r=await fetch(u),j=await r.json();if(!r.ok)throw Error(j.error);return j};
+function card(p,click){
+  const e=document.createElement(click?'button':'div');e.className='p'+(p.hit?' hit':'');e.title=p.title;
+  const img=new Image();img.src=p.image;img.alt='';img.loading='lazy';e.append(img);
+  for(const[k,label]of[['hit','Bought later'],['new','New product']])if(p[k]){const s=document.createElement('span');s.className='tag '+k;s.textContent=label;e.append(s)}
+  const t=document.createElement('div');t.className='t';t.textContent=p.title;e.append(t);
+  if(p.because){const w=document.createElement('div');w.className='why';w.textContent='Close to: '+p.because;w.title=p.because;e.append(w)}
+  if(p.gates&&Object.keys(p.gates).length){const g=document.createElement('div');g.className='gate';
+    for(const[m,v]of Object.entries(p.gates)){const s=document.createElement('i');s.style.cssText=`width:${v*100}%;background:var(${COLORS[m]})`;s.title=`${m}: ${(v*100).toFixed(0)}%`;g.append(s)}e.append(g)}
+  if(click)e.onclick=()=>click(p);return e}
+const fill=(id,ps,c)=>$(id).replaceChildren(...ps.map(p=>card(p,c)));
+async function showUser(){const d=await get('/api/user?k=10&user='+$('user').value);
+  fill('history',d.history);fill('bpr',d.bpr);fill('mm',d.multimodal);
+  const n=l=>`${l.filter(p=>p.hit).length} of the ${d.n_later} products bought later, ${l.filter(p=>p.new).length} new products shown`;
+  $('nb').textContent=n(d.bpr);$('nm').textContent=n(d.multimodal)}
+let picks=[];
+function search(input,out,click){let t;$(input).oninput=()=>{clearTimeout(t);t=setTimeout(async()=>{const q=$(input).value.trim();fill(out,q?(await get('/api/search?q='+encodeURIComponent(q))).items:[],click)},200)}}
+search('qv','rv',p=>{if(!picks.some(x=>x.id===p.id))picks.push(p);fill('picks',picks)});
+search('qs','rs',async p=>{const d=await get('/api/similar?k=12&item='+p.id);$('hs').textContent='Similar to: '+d.query.title;fill('os',d.items)});
+$('go').onclick=async()=>{if(picks.length)fill('ov',(await get('/api/visitor?k=12&items='+picks.map(p=>p.id))).items)};
+$('clear').onclick=()=>{picks=[];fill('picks',[]);fill('ov',[])};
+const tab=n=>{for(const s of document.querySelectorAll('section'))s.hidden=s.id!==n;for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-selected',b.dataset.tab===n)};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.tab));
+$('user').onchange=showUser;$('random').onclick=()=>{const o=$('user').options;$('user').selectedIndex=Math.floor(Math.random()*o.length);showUser()};
+// direct links: #known=1248, #visitor=12,40, #similar=12
+async function start(){const[n,v]=location.hash.slice(1).split('=');tab($(n)?n:'known');
+  const d=await get('/api/users');for(const u of d.users)$('user').add(new Option(u,u));
+  if(n==='known'&&v)$('user').value=v;showUser();
+  if(n==='visitor'&&v){for(const i of v.split(','))picks.push((await get('/api/similar?k=1&item='+i)).query);fill('picks',picks);$('go').click()}
+  if(n==='similar'&&v){const r=await get('/api/similar?k=12&item='+v);$('hs').textContent='Similar to: '+r.query.title;fill('os',r.items)}}
+start();
+</script>
+</body>
+</html>
