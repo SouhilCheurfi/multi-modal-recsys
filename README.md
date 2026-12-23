@@ -1,5 +1,21 @@
 # Multi-Modal Recommendation System (text + images)
 
+Machine Learning project P18, Recommendation Systems 2026-2027 (Prof. A. Moussaoui), Ferhat Abbas
+University, Sétif 1. The system recommends Amazon *Luxury Beauty* products from their text, their
+picture and past purchases, so that it can also recommend **new products** that nobody has bought yet.
+
+**Checkpoint 2:** one baseline (BPR-MF, Recall@20 0.082 on test) and one advanced model (two-tower
+multi-modal model with BPR re-ranking, 0.108, mean of 3 seeds), both working, plus a web demo.
+
+## Team
+
+| Part of the work | Members |
+|---|---|
+| Data and features: cleaning, time split, text and image vectors | Souhil Cheurfi, helped by Zinedine Sassi |
+| Baselines | Souhil Cheurfi, Rabah Messai |
+| Two-tower model | Rabah Messai |
+| Evaluation, demo and report | Zinedine Sassi, Rabah Messai |
+
 ## Development
 
 ```bash
@@ -16,25 +32,31 @@ mmrecsys/
 ├── raw_data/ # ignored
 ├── README.md
 ├── requirements.txt
+├── requirements-demo.txt  # extra packages for the demo and the figures
 ├── src/
 │   ├── models/
 │   ├── data/
-│   └── evaluation/
+│   ├── features/
+│   ├── evaluation/
+│   ├── retrieval/   # Faiss index
+│   ├── serving/     # model export, recommender without PyTorch
+│   └── demo/        # local web demo
 ├── notebooks/
+├── tests/
+├── docs/            # figures, diagrams, demo screenshots
 ├── venv/ # ignored
 ├── .git/
 └── .gitignore
 ```
-
 ## Data
 
-The data used in this repo is the Amazon Review Data (2018); 1 categorie have been used:
+The data used in this repo is the Amazon Review Data (2018); one category is used:
 
 - Luxury Beauty (within the dataset limit + has the most usable rows.)
 
 **NOTE**: This repo uses the 5-core + the metadata datasets only.
 
-Please put the raw downloaded data in a seperate folder outside the `src` folder.
+Download the raw files with `python -m src.data.download_raw` (into `raw_data/Luxury_Beauty/`), or put them there by hand.
 
 ### Datasets links:
 
@@ -143,3 +165,25 @@ Test results (Recall@20, mean of seeds 0, 1, 2):
 ordered" from "how high they are placed". Note: the data is 5-core, so an item still cold at the
 cut-off is certain to get reviews later; a constant boost for new items inflates the scores a lot
 (see notebook 03). No reported model uses such a boost.
+
+## Demo
+
+```bash
+pip install -r requirements-demo.txt
+python -m src.serving.export      # train the demo model (about 15 s) and save it as NumPy arrays
+python -m src.demo.app            # http://localhost:8000
+```
+
+![Demo](docs/screenshots/demo_known_user.png)
+
+The demo shows a known customer (BPR-MF and our model side by side), a new visitor who picks a few
+products, and a search for similar products. It runs a simpler variant of the model, with content only
+and no ID embeddings. On macOS, PyTorch and Faiss cannot share one process, so training and export use
+PyTorch while serving uses NumPy and Faiss only.
+
+## Ablations
+
+```bash
+python -m src.evaluation.ablation         # modalities, fusion strategies, controls; 3 seeds
+python -m src.evaluation.report_assets    # figures in docs/figures
+```
