@@ -1,0 +1,26 @@
+% Data and evaluation pipeline
+\documentclass[tikz,border=6pt]{standalone}
+\usepackage[T1]{fontenc}\usepackage{lmodern}
+\renewcommand{\familydefault}{\sfdefault}
+\usetikzlibrary{positioning,arrows.meta}
+\definecolor{b}{HTML}{257DE0}\definecolor{g}{HTML}{00B894}
+\begin{document}
+\begin{tikzpicture}[font=\small,>={Stealth[length=5pt]},
+ s/.style={draw=b,fill=b!10,rounded corners=2pt,align=center,minimum height=13mm,minimum width=33mm},
+ d/.style={draw=black!45,fill=black!5,align=center,minimum height=13mm,minimum width=33mm},
+ e/.style={s,draw=g,fill=g!12}]
+\node[d](raw){Amazon 2018\\reviews + metadata};
+\node[s,right=8mm of raw](clean){clean, 5-core\\\texttt{build\_processed\_dataset}};
+\node[d,right=8mm of clean](pq){interactions, items\\(parquet)};
+\node[s,right=8mm of pq](split){80/10/10 by date\\\texttt{time\_split}};
+\node[s,below=11mm of clean](img){pictures\\\texttt{download\_images}};
+\node[s,below=11mm of pq](feat){MiniLM, CLIP\\\texttt{extract\_features}};
+\node[s,below=11mm of split](train){train models\\\texttt{src/models}};
+\node[e,below=11mm of train](eval){Recall, nDCG, exposure\\\texttt{evaluate}, \texttt{ablation}};
+\node[e,below=11mm of feat](exp){NumPy export\\\texttt{serving/export}};
+\node[e,below=11mm of img](demo){Faiss index, web demo\\\texttt{retrieval}, \texttt{demo}};
+\draw[->](raw)--(clean);\draw[->](clean)--(pq);\draw[->](pq)--(split);\draw[->](pq.south west)--(img.north east);
+\draw[->](img)--(feat);\draw[->](pq)--(feat);\draw[->](feat)--(train);\draw[->](split)--(train);
+\draw[->](train)--(eval);\draw[->](train.south west)--(exp.north east);\draw[->](exp)--(demo);
+\end{tikzpicture}
+\end{document}
